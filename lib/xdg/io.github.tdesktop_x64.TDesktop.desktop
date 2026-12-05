@@ -1,0 +1,22 @@
+[Desktop Entry]
+Name=64Gram
+Comment=Unofficial desktop version of Telegram messaging app
+TryExec=64Gram
+Exec=64Gram -- %U
+Icon=org.telegram.desktop
+Terminal=false
+StartupWMClass=64Gram
+Type=Application
+Categories=Chat;Network;InstantMessaging;Qt;
+MimeType=x-scheme-handler/tg;x-scheme-handler/tonsite;x-scheme-handler/ton;
+Keywords=tg;chat;im;messaging;messenger;sms;tdesktop;
+Actions=quit;
+DBusActivatable=true
+SingleMainWindow=true
+X-GNOME-UsesNotifications=true
+X-GNOME-SingleWindow=true
+
+[Desktop Action quit]
+Exec=64Gram -quit
+Name=Quit 64Gram
+Icon=application-exit
