@@ -24,6 +24,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_folder.h"
 #include "data/data_group_call.h"
 #include "data/data_session.h"
+#include "history/history_item.h"
 #include "data/data_stories.h"
 #include "data/data_user.h"
 #include "info/info_memento.h"
@@ -1063,6 +1064,15 @@ void MainMenu::setupMenu() {
 	}) | rpl::on_next([=](bool keep) {
 		SetEnhancedValue("save_ttl_media", keep);
 		EnhancedSettings::Write();
+		// Already received view-once media switches too, both ways.
+		for (const auto &[index, account] : Core::App().domain().accounts()) {
+			if (const auto session = account->maybeSession()) {
+				session->data().enumerateMessages([&](
+						not_null<HistoryItem*> item) {
+					item->applySaveTtlMedia(keep);
+				});
+			}
+		}
 	}, lifetime());
 
 	Core::App().settings().systemDarkModeValue(

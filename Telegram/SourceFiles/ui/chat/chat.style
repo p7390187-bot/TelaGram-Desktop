@@ -1349,3 +1349,13 @@ toastCheckIcon: icon {{ "toast/check-36x36", toastFg }};
 
 historySummaryStars: icon {{ "chat/summary_stars-24x24", msgServiceFg }};
 historySummaryArrows: icon {{ "chat/summary_arrows-24x24", msgServiceFg }};
+
+// Fork: marks before the message time (deleted / kept view-once), drawn in the date color.
+historyGhostDeletedMark: IconEmoji {
+	icon: icon {{ "chat/mini_ghost_deleted", windowFg }};
+	padding: margins(0px, 3px, 0px, 0px);
+}
+historyGhostViewOnceMark: IconEmoji {
+	icon: icon {{ "chat/mini_ghost_once", windowFg }};
+	padding: margins(0px, 3px, 0px, 0px);
+}

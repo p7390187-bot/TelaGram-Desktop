@@ -4100,7 +4100,8 @@ void GroupCall::toggleLocalRecording() {
 		+ QDateTime::currentDateTime().toString(u"dd.MM.yyyy HH:mm"_q);
 	auto recorder = std::make_shared<AudioTap::Recorder>(
 		&_peer->session(),
-		title);
+		title,
+		true); // voice chat record goes as a music track
 	if (!recorder->start()) {
 		return;
 	}

@@ -68,7 +68,12 @@ private:
 // written to disk every second, then sends it to Saved Messages.
 class Recorder final : public Sink {
 public:
-	Recorder(not_null<Main::Session*> session, QString title);
+	// asTrack: send as a music file (title/artist tags, audio player)
+	// instead of a voice message.
+	Recorder(
+		not_null<Main::Session*> session,
+		QString title,
+		bool asTrack = false);
 	~Recorder();
 
 	[[nodiscard]] bool start();
@@ -95,6 +100,7 @@ private:
 
 	const not_null<Main::Session*> _session;
 	const QString _title;
+	const bool _asTrack = false;
 	QString _path;
 	QFile _file;
 	uint64 _written = 0;

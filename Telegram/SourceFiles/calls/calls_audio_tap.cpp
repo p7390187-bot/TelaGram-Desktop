@@ -22,6 +22,7 @@
 #include <modules/audio_device/include/audio_device.h>
 
 #include <QtCore/QDir>
+#include <QtCore/QFileInfo>
 #include <QtCore/QDateTime>
 
 #include <atomic>
@@ -488,9 +489,12 @@ struct EncodedVoice {
 
 // The recorder's mono s16 WAV -> OGG/Opus, set up like Media::Capture
 // encodes voice messages, so it is sent and played as a real voice message.
+// With a trackTitle it gets music bitrate and title/artist tags instead:
+// Telegram then sends the .ogg as a song with the audio player.
 [[nodiscard]] std::optional<EncodedVoice> EncodeVoice(
 		const QString &path,
-		int rate) {
+		int rate,
+		const QString &trackTitle = QString()) {
 	constexpr auto kWavHeader = 44;
 	auto file = QFile(path);
 	if (!file.open(QIODevice::ReadOnly)
@@ -557,7 +561,15 @@ struct EncodedVoice {
 		return fail("encoder");
 	}
 	codec->sample_fmt = AV_SAMPLE_FMT_FLTP;
-	codec->bit_rate = 32000;
+	codec->bit_rate = trackTitle.isEmpty() ? 32000 : 64000;
+	if (!trackTitle.isEmpty()) {
+		// The ogg muxer writes stream tags into OpusTags; set both to be sure.
+		const auto title = trackTitle.toUtf8();
+		for (const auto dict : { &format->metadata, &stream->metadata }) {
+			av_dict_set(dict, "title", title.constData(), 0);
+			av_dict_set(dict, "artist", "TelaGram", 0);
+		}
+	}
 	codec->ch_layout = AV_CHANNEL_LAYOUT_MONO;
 	codec->sample_rate = rate;
 	codec->time_base = AVRational{ 1, rate };
@@ -682,9 +694,13 @@ void SendRecordAsFile(
 
 } // namespace
 
-Recorder::Recorder(not_null<Main::Session*> session, QString title)
+Recorder::Recorder(
+	not_null<Main::Session*> session,
+	QString title,
+	bool asTrack)
 : _session(session)
 , _title(std::move(title))
+, _asTrack(asTrack)
 , _flushTimer([=] { flush(); }) {
 }
 
@@ -819,9 +835,25 @@ void Recorder::finish() {
 	const auto weak = base::make_weak(_session.get());
 	const auto path = _path;
 	const auto title = _title;
+	const auto asTrack = _asTrack;
 	crl::async([=] {
 		auto voice = std::make_shared<std::optional<EncodedVoice>>(
-			EncodeVoice(path, kRate));
+			EncodeVoice(path, kRate, asTrack ? title : QString()));
+		// A track goes as a file: keep it next to the WAV, named by title.
+		auto trackPath = QString();
+		if (asTrack && *voice) {
+			auto name = title;
+			for (const auto ch : u"\\/:*?\"<>|"_q) {
+				name.replace(ch, QChar('_'));
+			}
+			trackPath = QFileInfo(path).absolutePath() + '/' + name + u".ogg"_q;
+			auto file = QFile(trackPath);
+			if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)
+				|| file.write((*voice)->bytes) != (*voice)->bytes.size()) {
+				LOG(("Call record: could not write '%1'.").arg(trackPath));
+				trackPath = QString();
+			}
+		}
 		crl::on_main([=] {
 			const auto session = weak.get();
 			if (!session) {
@@ -831,6 +863,12 @@ void Recorder::finish() {
 				return;
 			}
 			QFile::remove(path);
+			if (!trackPath.isEmpty()) {
+				// Title is in the song attributes, no caption needed.
+				// shortcut: the .ogg stays in the temp folder, the upload reads it later.
+				SendRecordAsFile(session, trackPath, QString());
+				return;
+			}
 			auto &encoded = **voice;
 			auto action = Api::SendAction(
 				session->data().history(session->user()));

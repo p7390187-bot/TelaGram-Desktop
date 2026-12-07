@@ -3202,6 +3202,15 @@ auto Session::messagesListForInsert(PeerId peerId)
 	return &_messages[peerId];
 }
 
+void Session::enumerateMessages(
+		Fn<void(not_null<HistoryItem*>)> callback) const {
+	for (const auto &[peerId, list] : _messages) {
+		for (const auto &[itemId, item] : list) {
+			callback(item);
+		}
+	}
+}
+
 void Session::registerMessage(not_null<HistoryItem*> item) {
 	const auto peerId = item->history()->peer->id;
 	const auto list = messagesListForInsert(peerId);

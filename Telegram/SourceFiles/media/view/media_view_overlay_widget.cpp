@@ -1886,6 +1886,10 @@ void OverlayWidget::updateControls() {
 	} else {
 		_ttlTimer.cancel();
 	}
+	if (_message && _message->keepsTtlMedia()) {
+		// Fork: kept view-once media is shown plain, say what it is.
+		_dateText += QString::fromUtf8(" \xc2\xb7 \xd0\xbe\xd0\xb4\xd0\xbd\xd0\xbe\xd1\x80\xd0\xb0\xd0\xb7\xd0\xbe\xd0\xb2\xd0\xbe\xd0\xb5");
+	}
 	refreshTtlBadge(destroyAt);
 	if (!_fromName.isEmpty()) {
 		_fromNameLabel.setText(

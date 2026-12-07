@@ -284,6 +284,8 @@ public:
 	// "save_ttl_media": incoming self-destructing media is shown as plain
 	// media, never marked as viewed and gets a copy on disk.
 	[[nodiscard]] bool keepsTtlMedia() const;
+	// Switches loaded incoming view-once media plain <-> view-once.
+	void applySaveTtlMedia(bool keep);
 	void saveTtlMediaCopy();
 	[[nodiscard]] TimeId mediaDestroyAt() const;
 	void markReactionsRead();

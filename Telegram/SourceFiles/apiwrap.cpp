@@ -114,6 +114,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "storage/storage_media_prepare.h"
 #include "styles/style_boxes.h"
 #include "base/timer.h"
+#include "ghost/deleted_messages.h"
+#include "ui/widgets/fields/input_field.h"
 
 #include <QtCore/QDir>
 
@@ -449,6 +451,49 @@ void ShowChannelsLimitBox(not_null<PeerData*> peer) {
 		}
 	}, [](const auto &) {});
 	return result;
+}
+
+// Fork: a reply to a message deleted on the server (kept locally) would
+// reach the other side with no reply at all. Send it without reply_to and
+// put the replied text (or the selected quote) as a blockquote on top.
+void QuoteDeletedReplyTarget(Api::MessageToSend &message) {
+	auto &replyTo = message.action.replyTo;
+	if (!replyTo.messageId) {
+		return;
+	}
+	const auto history = message.action.history;
+	const auto item = history->owner().message(replyTo.messageId);
+	if (!item || !DeletedMessages::IsDeleted(item)) {
+		return;
+	}
+	const auto quoted = !replyTo.quote.text.isEmpty()
+		? replyTo.quote.text
+		: item->inReplyText().text;
+	const auto head = item->author()->name()
+		+ (quoted.isEmpty() ? QString() : (u":\n"_q + quoted));
+	auto &text = message.textWithTags;
+	const auto shift = int(head.size()) + 1;
+	for (auto &tag : text.tags) {
+		tag.offset += shift;
+	}
+	text.tags.insert(
+		text.tags.begin(),
+		TextWithTags::Tag{
+			0,
+			int(head.size()),
+			Ui::InputField::kTagBlockquote,
+		});
+	text.text = head + '\n' + text.text;
+
+	const auto itemTopicRootId = item->topicRootId();
+	replyTo = FullReplyTo{
+		.topicRootId = (replyTo.topicRootId
+			? replyTo.topicRootId
+			: (itemTopicRootId == Data::ForumTopic::kGeneralId)
+			? MsgId(0)
+			: itemTopicRootId),
+		.monoforumPeerId = replyTo.monoforumPeerId,
+	};
 }
 
 } // namespace
@@ -5091,6 +5136,7 @@ void ApiWrap::sendRichMessage(
 void ApiWrap::sendMessage(
 		MessageToSend &&message,
 		std::optional<MsgId> localMessageId) {
+	QuoteDeletedReplyTarget(message);
 	const auto history = message.action.history;
 	const auto peer = history->peer;
 	const auto &textWithTags = message.textWithTags;

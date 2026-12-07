@@ -277,6 +277,17 @@ public:
 
 	// Incoming view-once media kept as plain media (save_ttl_media).
 	bool keptTtl = false;
+	// Fork: server ttl and both spoiler variants of incoming view-once
+	// media, so save_ttl_media can switch it plain <-> view-once later.
+	TimeId ttlOriginal = 0;
+	bool ttlSpoilerPlain = false;
+	bool ttlSpoilerCovered = false;
+	[[nodiscard]] virtual std::unique_ptr<Media> cloneWithTtl(
+			not_null<HistoryItem*> parent,
+			TimeId ttlSeconds,
+			bool spoiler) {
+		return nullptr;
+	}
 
 	[[nodiscard]] virtual bool consumeMessageText(
 		const TextWithEntities &text);
@@ -327,6 +338,10 @@ public:
 	~MediaPhoto();
 
 	std::unique_ptr<Media> clone(not_null<HistoryItem*> parent) override;
+	std::unique_ptr<Media> cloneWithTtl(
+		not_null<HistoryItem*> parent,
+		TimeId ttlSeconds,
+		bool spoiler) override;
 
 	PhotoData *photo() const override;
 
@@ -379,6 +394,10 @@ public:
 	~MediaFile();
 
 	std::unique_ptr<Media> clone(not_null<HistoryItem*> parent) override;
+	std::unique_ptr<Media> cloneWithTtl(
+		not_null<HistoryItem*> parent,
+		TimeId ttlSeconds,
+		bool spoiler) override;
 
 	DocumentData *document() const override;
 	PhotoData *videoCover() const override;

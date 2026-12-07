@@ -898,6 +898,19 @@ std::unique_ptr<Media> MediaPhoto::clone(not_null<HistoryItem*> parent) {
 		});
 }
 
+std::unique_ptr<Media> MediaPhoto::cloneWithTtl(
+		not_null<HistoryItem*> parent,
+		TimeId ttlSeconds,
+		bool spoiler) {
+	if (_chat) {
+		return nullptr;
+	}
+	return std::make_unique<MediaPhoto>(parent, _photo, Args{
+		.ttlSeconds = ttlSeconds,
+		.spoiler = spoiler,
+	});
+}
+
 PhotoData *MediaPhoto::photo() const {
 	return _photo;
 }
@@ -1135,6 +1148,20 @@ std::unique_ptr<Media> MediaFile::clone(not_null<HistoryItem*> parent) {
 		.hasQualitiesList = _hasQualitiesList,
 		.skipPremiumEffect = !_document->session().premium(),
 		.spoiler = _spoiler,
+	});
+}
+
+std::unique_ptr<Media> MediaFile::cloneWithTtl(
+		not_null<HistoryItem*> parent,
+		TimeId ttlSeconds,
+		bool spoiler) {
+	return std::make_unique<MediaFile>(parent, _document, MediaFile::Args{
+		.ttlSeconds = ttlSeconds,
+		.videoCover = _videoCover,
+		.videoTimestamp = _videoTimestamp,
+		.hasQualitiesList = _hasQualitiesList,
+		.skipPremiumEffect = !_document->session().premium(),
+		.spoiler = spoiler,
 	});
 }
 

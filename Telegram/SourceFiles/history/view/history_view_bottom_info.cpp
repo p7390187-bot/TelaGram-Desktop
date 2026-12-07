@@ -513,15 +513,28 @@ void BottomInfo::layoutDateText() {
 		? Ui::FormatDateTimeSavedFrom(_data.date)
 		: QLocale().toString(_data.date.time(), GetEnhancedBool("show_seconds") ? QLocale::system().timeFormat(QLocale::LongFormat).remove("t") : QLocale::system().timeFormat(QLocale::ShortFormat))) + _data.msgId;
 	// Fork marks before the time: deleted (AyuGram-like) and kept view-once.
-	const auto deletedDate = ((_data.flags & Data::Flag::Deleted)
-		? QString::fromUtf8("\xf0\x9f\x97\x91 \xd1\x83\xd0\xb4\xd0\xb0\xd0\xbb\xd0\xb5\xd0\xbd\xd0\xbe ")
-		: QString())
-		+ ((_data.flags & Data::Flag::ViewOnce)
-			? QString::fromUtf8("\xf0\x9f\x94\xa5 \xd0\xbe\xd0\xb4\xd0\xbd\xd0\xbe\xd1\x80\xd0\xb0\xd0\xb7\xd0\xbe\xd0\xb2\xd0\xbe\xd0\xb5 ")
-			: QString())
-		+ date;
-	const auto afterAuthor = prefix + deletedDate;
-	const auto afterAuthorWidth = st::msgDateFont->width(afterAuthor);
+	// Mono icons drawn in the date color, not emoji.
+	auto marks = TextWithEntities();
+	auto marksWidth = 0;
+	const auto addMark = [&](const style::IconEmoji &icon, QString word) {
+		marks.append(Ui::Text::IconEmoji(&icon)).append(word);
+		marksWidth += icon.padding.left()
+			+ icon.icon.width()
+			+ icon.padding.right()
+			+ st::msgDateFont->width(word);
+	};
+	if (_data.flags & Data::Flag::Deleted) {
+		addMark(
+			st::historyGhostDeletedMark,
+			QString::fromUtf8(" \xd1\x83\xd0\xb4\xd0\xb0\xd0\xbb\xd0\xb5\xd0\xbd\xd0\xbe "));
+	}
+	if (_data.flags & Data::Flag::ViewOnce) {
+		addMark(
+			st::historyGhostViewOnceMark,
+			QString::fromUtf8(" \xd0\xbe\xd0\xb4\xd0\xbd\xd0\xbe\xd1\x80\xd0\xb0\xd0\xb7\xd0\xbe\xd0\xb2\xd0\xbe\xd0\xb5 "));
+	}
+	const auto afterAuthorWidth = st::msgDateFont->width(prefix + date)
+		+ marksWidth;
 	const auto authorWidth = st::msgDateFont->width(author);
 	const auto maxWidth = st::maxSignatureSize;
 	_authorElided = !author.isEmpty()
@@ -529,13 +542,16 @@ void BottomInfo::layoutDateText() {
 	const auto name = _authorElided
 		? st::msgDateFont->elided(author, maxWidth - afterAuthorWidth)
 		: author;
-	const auto full = (_data.flags & Data::Flag::Sponsored)
-		? QString()
-		: (_data.flags & Data::Flag::Imported)
-		? (deletedDate + ' ' + tr::lng_imported(tr::now))
-		: name.isEmpty()
-		? deletedDate
-		: (name + afterAuthor);
+	auto full = TextWithEntities();
+	if (_data.flags & Data::Flag::Sponsored) {
+	} else if (_data.flags & Data::Flag::Imported) {
+		full.append(marks).append(date + ' ' + tr::lng_imported(tr::now));
+	} else {
+		if (!name.isEmpty()) {
+			full.append(name + prefix);
+		}
+		full.append(marks).append(date);
+	}
 	auto helper = Ui::Text::CustomEmojiHelper(
 		Core::TextContext({ .session = &_reactionsOwner->session() }));
 	auto marked = TextWithEntities();

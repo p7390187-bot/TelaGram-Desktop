@@ -582,6 +582,8 @@ public:
 
 	void registerMessage(not_null<HistoryItem*> item);
 	void unregisterMessage(not_null<HistoryItem*> item);
+	// Fork: every loaded message; the callback must not destroy items.
+	void enumerateMessages(Fn<void(not_null<HistoryItem*>)> callback) const;
 
 	void registerMessageTTL(TimeId when, not_null<HistoryItem*> item);
 	void unregisterMessageTTL(TimeId when, not_null<HistoryItem*> item);

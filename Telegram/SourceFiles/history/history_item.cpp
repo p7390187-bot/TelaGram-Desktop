@@ -459,6 +459,11 @@ std::unique_ptr<Data::Media> HistoryItem::CreateMedia(
 						|| (!keep && media.vttl_seconds().has_value())),
 				});
 			result->keptTtl = keep;
+			if (!item->out() && media.vttl_seconds().has_value()) {
+				result->ttlOriginal = media.vttl_seconds()->v;
+				result->ttlSpoilerPlain = media.is_spoiler();
+				result->ttlSpoilerCovered = true;
+			}
 			return result;
 		}, [](const MTPDphotoEmpty &) -> Result {
 			return nullptr;
@@ -493,6 +498,12 @@ std::unique_ptr<Data::Media> HistoryItem::CreateMedia(
 						&& media.is_video())),
 			});
 			result->keptTtl = keep;
+			if (!item->out() && media.vttl_seconds().has_value()) {
+				result->ttlOriginal = media.vttl_seconds()->v;
+				result->ttlSpoilerPlain = media.is_spoiler();
+				result->ttlSpoilerCovered = media.is_spoiler()
+					|| media.is_video();
+			}
 			return result;
 		}, [](const MTPDdocumentEmpty &) -> Result {
 			return nullptr;
@@ -2005,6 +2016,34 @@ bool HistoryItem::isTtlCoveredMedia() const {
 
 bool HistoryItem::keepsTtlMedia() const {
 	return _media && _media->keptTtl;
+}
+
+void HistoryItem::applySaveTtlMedia(bool keep) {
+	if (out()
+		|| !_media
+		|| !_media->ttlOriginal
+		|| (_media->keptTtl == keep)) {
+		return;
+	}
+	auto media = _media->cloneWithTtl(
+		this,
+		keep ? 0 : _media->ttlOriginal,
+		keep ? _media->ttlSpoilerPlain : _media->ttlSpoilerCovered);
+	if (!media) {
+		return;
+	}
+	media->keptTtl = keep;
+	media->ttlOriginal = _media->ttlOriginal;
+	media->ttlSpoilerPlain = _media->ttlSpoilerPlain;
+	media->ttlSpoilerCovered = _media->ttlSpoilerCovered;
+	if (keep) {
+		// Nothing burns while kept; the server was never told it was viewed.
+		unarmMediaDestroy();
+	}
+	// shortcut: kept media is not added to shared media lists until they reload.
+	removeFromSharedMediaIndex();
+	_media = std::move(media);
+	_history->owner().requestItemViewRefresh(this);
 }
 
 void HistoryItem::saveTtlMediaCopy() {

@@ -41,6 +41,9 @@ DisableDirPage=no
 DisableProgramGroupPage=no
 ; Rebrand: old installs used the "64Gram Ghost" group; move shortcuts to the new one.
 UsePreviousGroup=no
+; Rebrand: old installs live in %APPDATA%\64Gram*; always offer %APPDATA%\TelaGram,
+; [Code] moves tdata (login) from the previous folder.
+UsePreviousAppDir=no
 WizardStyle=modern
 
 #ifndef MyOutputBaseFilename
@@ -102,9 +105,9 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChang
 
 [InstallDelete]
 ; Rebrand from "64Gram Ghost": same AppId and folder (tdata kept), drop the old exe and shortcuts.
-Type: files; Name: "{app}4Gram.exe"
-Type: filesandordirs; Name: "{userprograms}4Gram Ghost"
-Type: files; Name: "{userdesktop}4Gram Ghost.lnk"
+Type: files; Name: "{app}\64Gram.exe"
+Type: filesandordirs; Name: "{userprograms}\64Gram Ghost"
+Type: files; Name: "{userdesktop}\64Gram Ghost.lnk"
 
 [UninstallDelete]
 Type: files; Name: "{app}\data"
@@ -141,6 +144,65 @@ end;
 const CSIDL_DESKTOPDIRECTORY = $0010;
       CSIDL_COMMON_DESKTOPDIRECTORY = $0019;
 
+function SameDir(const A, B: String): Boolean;
+begin
+  Result := CompareText(RemoveBackslashUnlessRoot(A), RemoveBackslashUnlessRoot(B)) = 0;
+end;
+
+// WizardForm.PrevAppDir is empty with UsePreviousAppDir=no: read the
+// uninstall key, it still holds the old folder until the install ends.
+function PreviousAppDir: String;
+var Key: String;
+begin
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{' + '{#MyAppId}' + '}_is1';
+  if not RegQueryStringValue(HKEY_CURRENT_USER, Key, 'Inno Setup: App Path', Result) then
+    if not RegQueryStringValue(HKEY_LOCAL_MACHINE, Key, 'Inno Setup: App Path', Result) then
+      Result := '';
+end;
+
+// Rebrand: the previous install of this AppId may be in another folder
+// (%APPDATA%\64Gram...). Move its tdata (accounts, settings) to the new
+// folder and drop the old program files, so login is kept.
+procedure MigrateFromPreviousDir;
+var OldDir, NewDir: String;
+    ResultCode: Integer;
+begin
+  OldDir := PreviousAppDir;
+  NewDir := ExpandConstant('{app}');
+  Log('Install folder: ' + NewDir + ', previous: ' + OldDir);
+  if (OldDir = '') or SameDir(OldDir, NewDir) or not DirExists(OldDir) then
+    Exit;
+  // The old exe is not in {app}, so CloseApplications does not cover it.
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#MyAppExeName}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(1000);
+  if DirExists(AddBackslash(OldDir) + 'tdata') then
+  begin
+    if DirExists(AddBackslash(NewDir) + 'tdata') then
+    begin
+      Log('Both folders have tdata, keeping the old folder untouched.');
+      Exit;
+    end;
+    ForceDirectories(NewDir);
+    if not RenameFile(AddBackslash(OldDir) + 'tdata', AddBackslash(NewDir) + 'tdata') then
+    begin
+      // shortcut: no copy fallback (other drive / locked files), the old folder stays.
+      Log('Could not move tdata, keeping the old folder untouched.');
+      Exit;
+    end;
+    Log('tdata moved to ' + NewDir);
+  end;
+  DeleteFile(AddBackslash(OldDir) + '{#MyAppExeName}');
+  DeleteFile(AddBackslash(OldDir) + '64Gram.exe');
+  DeleteFile(AddBackslash(OldDir) + 'Updater.exe');
+  DeleteFile(AddBackslash(OldDir) + 'unins000.exe');
+  DeleteFile(AddBackslash(OldDir) + 'unins000.dat');
+  DeleteFile(AddBackslash(OldDir) + 'log.txt');
+  DelTree(AddBackslash(OldDir) + 'modules', True, True, True);
+  DelTree(AddBackslash(OldDir) + 'DebugLogs', True, True, True);
+  DelTree(AddBackslash(OldDir) + 'tupdates', True, True, True);
+  RemoveDir(OldDir);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var ResultCode: Integer;
     HasOldKey: Boolean;
@@ -150,6 +212,8 @@ var ResultCode: Integer;
     UserDesktopLnk: String;
     CommonDesktopLnk: String;
 begin
+  if CurStep = ssInstall then
+    MigrateFromPreviousDir;
   if CurStep = ssPostInstall then
   begin
     Exec(ExpandConstant('{app}\Updater.exe'), '-migrate', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
